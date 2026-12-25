@@ -178,7 +178,7 @@
       <div class="wrap">
         <p class="kicker"><span class="num">03</span><span class="kicker-label">The bench</span></p>
         <h2>Measure your own photo</h2>
-        <p class="bench-intro">Drop in a photo or use the sample. Turn the knob for shots, pick a block size and an engine, press Run. <span class="mono">simulator</span> runs this page's own block loop in a blink. <span class="mono">atlas</span> sends the whole photo to <span class="mono">tessa-image-v1</span> on a real quantum processor; real hardware queues, seconds to minutes.</p>
+        <p class="bench-intro">Drop in a photo or use the sample. Turn the knob for shots, pick a block size and an engine, press Run. <span class="mono">simulator</span> runs this page's own block loop in a blink. <span class="mono">atlas</span> sends the whole photo to <span class="mono">tessa-image-v1</span> on a real quantum processor; real hardware queues, seconds to minutes.<span id="atlas-off"> It spends the owner's hardware quota, so it is off on this server.</span></p>
       </div>
 
       <div class="chassis" role="group" aria-label="Measurement bench">
@@ -227,10 +227,10 @@
             </div>
             <div class="group group--engine">
               <p class="group-label">Engine</p>
-              <button class="slide" id="engine-switch" type="button" role="switch" aria-checked="false" aria-label="Use the Atlas real QPU engine">
+              <button class="slide" id="engine-switch" type="button" role="switch" aria-checked="false" aria-label="Use the Atlas real QPU engine" disabled>
                 <span class="slide-opt slide-opt--a"><i class="led" aria-hidden="true"></i>Simulator</span>
                 <span class="slide-track" aria-hidden="true"><span class="slide-thumb"></span></span>
-                <span class="slide-opt slide-opt--b"><i class="led" aria-hidden="true"></i>Atlas <small>real QPU</small></span>
+                <span class="slide-opt slide-opt--b"><i class="led" aria-hidden="true"></i>Atlas <small id="atlas-label">off</small></span>
               </button>
             </div>
           </div>

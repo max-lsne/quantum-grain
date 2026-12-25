@@ -17,7 +17,7 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from atlas_backend import AtlasError, run_image_on_atlas  # noqa: E402
+from atlas_backend import AtlasError, AtlasOff, atlas_enabled, run_image_on_atlas  # noqa: E402
 from quantum_pipeline import process_image, run_simulator, compare_images  # noqa: E402
 
 app = FastAPI()
@@ -37,6 +37,12 @@ def _encode_data_url(img: Image.Image) -> str:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+@app.get("/{_path:path}")
+async def engines(_path: str = ""):
+    """Which engines this server runs. The page asks before it offers Atlas."""
+    return {"engines": {"simulator": True, "atlas": atlas_enabled()}}
 
 
 @app.post("/{_path:path}")
@@ -78,6 +84,8 @@ async def process(request: Request, _path: str = ""):
         img.thumbnail((ATLAS_MAX_SIDE, ATLAS_MAX_SIDE))
         try:
             result_image, info = run_image_on_atlas(img, shots=shots)
+        except AtlasOff as exc:
+            return JSONResponse({"error": str(exc)}, status_code=403)
         except AtlasError as exc:
             return JSONResponse({"error": str(exc)}, status_code=502)
         mse, psnr_db = compare_images(img, result_image)

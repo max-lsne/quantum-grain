@@ -393,6 +393,9 @@ h3 { margin: 0 0 .5em; font: 800 clamp(1.3rem, 1.8vw, 1.6rem)/1.1 var(--display)
 
 #chart .ref-lab { fill: var(--bone); font: 700 12px var(--body); }
 .slide-opt { opacity: .72; }
+.slide:disabled { cursor: not-allowed; }
+.slide:disabled :is(.slide-opt--b, .slide-track) { opacity: .5; }
+.slide:disabled .slide-opt small { display: inline; }
 
 .dp { display: inline-block; width: .15em; height: .15em; margin: 0 .1em; background: currentColor; vertical-align: baseline; }
 .stage-pin > .readout { align-self: center; }

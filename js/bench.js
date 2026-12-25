@@ -23,6 +23,9 @@
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   let state = { block: 8, shotsIndex: 4, engine: "simulator" };
+  // The server decides if Atlas may run. The option stays off until it says yes.
+  let atlasOn = false;
+  const engine = () => (atlasOn ? state.engine : "simulator");
   let currentImage = null;
   let busy = false;
   let sayTimer = null;
@@ -81,7 +84,7 @@
   }
 
   function renderIdle() {
-    if (state.engine === "atlas") {
+    if (engine() === "atlas") {
       reading.innerHTML = row("Engine", "atlas") + row("Runs on", "tessa-image-v1", "", "tessa-image-v1, real QPU") + row("Shots", fmt(SHOTS[state.shotsIndex]));
     } else {
       reading.innerHTML = row("Block", `${state.block}×${state.block}<span class="unit">px</span>`) + row("Qubits / block", qubits(state.block)) + row("Shots", fmt(SHOTS[state.shotsIndex])) + row("Engine", "simulator");
@@ -105,7 +108,10 @@
 
   function sync() {
     document.querySelectorAll("[data-block]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.block) === state.block)));
-    engineSwitch.setAttribute("aria-checked", String(state.engine === "atlas"));
+    engineSwitch.setAttribute("aria-checked", String(engine() === "atlas"));
+    engineSwitch.disabled = !atlasOn;
+    $("#atlas-label").textContent = atlasOn ? "real QPU" : "off";
+    $("#atlas-off").hidden = atlasOn;
     const s = SHOTS[state.shotsIndex];
     labShots.textContent = fmt(s);
     labBlock.textContent = `${state.block}×${state.block} · ${qubits(state.block)} qubits`;
@@ -199,7 +205,7 @@
     busy = true;
     runBtn.disabled = true; runBtn.classList.add("is-busy"); ledBusy.classList.add("is-on");
     const shots = SHOTS[state.shotsIndex];
-    if (state.engine === "atlas") {
+    if (engine() === "atlas") {
       setVerdict("Running", `${fmt(shots)} shots on a real QPU`, "run");
       say(`running the whole photo through tessa-image-v1 on Atlas, ${fmt(shots)} shots, on real quantum hardware. this can take a while`);
       if (!quiet) startTicks(5);
@@ -211,9 +217,15 @@
     try {
       const res = await fetch("/api/process", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: currentImage, block: state.block, shots, engine: state.engine }),
+        body: JSON.stringify({ image: currentImage, block: state.block, shots, engine: engine() }),
       });
       const body = await res.json();
+      if (res.status === 403) {        // Atlas was switched off after the page loaded
+        atlasOn = false; busy = false;
+        stopTicks(); sync();
+        setVerdict("Ready", "Atlas is off, simulator is on", "keep"); say(body.error);
+        return;
+      }
       if (!res.ok) throw new Error(body.error || "request failed");
       await reveal(body.image);
       stopTicks();
@@ -244,6 +256,7 @@
   }
   function setBlock(b) { state.block = b; sync(); save(); say(`block set to ${b} by ${b}, ${qubits(b)} qubits`); }
   function setEngine(e, { announce = true } = {}) {
+    if (e === "atlas" && !atlasOn) { say("atlas is off on this server"); return; }
     if (state.engine === e) return;
     state.engine = e; sync(); save();
     sound.toggle(e === "atlas");
@@ -324,7 +337,7 @@
   const chassis = document.querySelector(".chassis");
   if (chassis && "IntersectionObserver" in window) {
     new IntersectionObserver((en, io) => {
-      if (en[0].isIntersecting && !autoRan && currentImage && !busy && state.engine === "simulator") {
+      if (en[0].isIntersecting && !autoRan && currentImage && !busy && engine() === "simulator") {
         autoRan = true; io.disconnect();
         run({ auto: true });
       }
@@ -333,5 +346,6 @@
 
   sync();
   setVerdict("Ready", "load a photo to begin", "keep");
+  fetch("/api/process").then((r) => r.json()).then((b) => { atlasOn = b.engines.atlas === true; if (atlasOn) sync(); }).catch(() => {});
   fetchSample().catch(() => { setVerdict("Offline", "start the server: python server.py", "dead"); });
 })();

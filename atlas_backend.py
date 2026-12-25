@@ -45,6 +45,16 @@ class AtlasError(RuntimeError):
     pass
 
 
+class AtlasOff(AtlasError):
+    """This server does not run Atlas jobs."""
+
+
+def atlas_enabled() -> bool:
+    """Off unless the owner sets ATLAS_ENABLED=1. Every Atlas run spends the
+    owner's hardware quota, and this app has no login and no rate limit."""
+    return os.environ.get("ATLAS_ENABLED") == "1"
+
+
 class AtlasClient:
     def __init__(self, api_key: str | None = None):
         self.api_key = api_key or os.environ.get("ATLAS_API_KEY")
@@ -120,6 +130,8 @@ class AtlasClient:
 def run_image_on_atlas(image: Image.Image, shots: int, machine: str | None = None) -> tuple[Image.Image, dict]:
     """Upload `image`, run it through Atlas's tessa-image-v1 engine, return
     (result_image, info). info has job_id, machine, engine_id."""
+    if not atlas_enabled():
+        raise AtlasOff("The atlas engine is off on this server. Use the simulator, or run your own copy with ATLAS_ENABLED=1.")
     client = AtlasClient()
     machine = machine or MACHINE
 

@@ -18,7 +18,7 @@ from flask import Flask, jsonify, request, send_from_directory
 from PIL import Image
 
 from quantum_pipeline import process_image, run_simulator, compare_images
-from atlas_backend import AtlasError, run_image_on_atlas
+from atlas_backend import AtlasError, AtlasOff, atlas_enabled, run_image_on_atlas
 
 load_dotenv()
 
@@ -50,6 +50,12 @@ def index():
 @app.get("/api/sample")
 def sample():
     return jsonify({"image": _encode_data_url(Image.open(os.path.join(HERE, "sample.png")))})
+
+
+@app.get("/api/process")
+def engines():
+    """Which engines this server runs. The page asks before it offers Atlas."""
+    return jsonify({"engines": {"simulator": True, "atlas": atlas_enabled()}})
 
 
 @app.post("/api/process")
@@ -91,6 +97,8 @@ def process():
         img.thumbnail((ATLAS_MAX_SIDE, ATLAS_MAX_SIDE))
         try:
             result_image, info = run_image_on_atlas(img, shots=shots)
+        except AtlasOff as exc:
+            return jsonify({"error": str(exc)}), 403
         except AtlasError as exc:
             return jsonify({"error": str(exc)}), 502
         mse, psnr_db = compare_images(img, result_image)
