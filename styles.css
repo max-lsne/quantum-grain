@@ -259,6 +259,7 @@ h3 { margin: 0 0 .5em; font: 800 clamp(1.3rem, 1.8vw, 1.6rem)/1.1 var(--display)
 .lcd.v-dead #verdict-led { background: #ff4a2b; box-shadow: 0 0 7px rgba(255, 74, 43, .7); }
 .lcd.v-run #verdict-led { animation: blink .5s steps(2) infinite; }
 .lcd-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 24px; }
+.lcd-msg { grid-column: 1 / -1; margin: 0; font: 500 16px/1.45 var(--body); color: var(--bone); overflow-wrap: anywhere; }
 .cell { min-width: 0; border-top: 1px solid rgba(239, 232, 216, .25); padding-top: 8px; }
 .cell .k { display: block; font: 500 13px/1.2 var(--body); color: rgba(239, 232, 216, .85); margin-bottom: 6px; }
 .cell .v { display: block; font: 700 clamp(1.3rem, 2vw, 1.75rem)/1 var(--dots); color: var(--aqua); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

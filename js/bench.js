@@ -236,7 +236,9 @@
       say(`done: ${word.toLowerCase()}, ${body.stats.psnrDb.toFixed(1)} decibels against the original`);
     } catch (err) {
       stopTicks();
-      setVerdict("Error", "see the status line", "dead");
+      setVerdict("Error", "no result", "dead");
+      reading.innerHTML = '<p class="lcd-msg"></p>';
+      reading.firstChild.textContent = err.message;
       sound.error();
       say(`error: ${err.message}`);
     } finally {

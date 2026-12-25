@@ -28,7 +28,6 @@ from __future__ import annotations
 import io
 import os
 import time
-from typing import Optional
 
 import requests
 from PIL import Image
@@ -56,23 +55,31 @@ def atlas_enabled() -> bool:
 
 
 class AtlasClient:
-    def __init__(self, api_key: str | None = None):
+    def __init__(self, api_key: str | None = None, time_limit: float | None = None):
         self.api_key = api_key or os.environ.get("ATLAS_API_KEY")
         if not self.api_key:
             raise AtlasError(
                 "No Atlas API key. Set ATLAS_API_KEY in your environment, "
                 "create one at https://platform.mothquantum.com/"
             )
+        # One clock for the whole call, upload to result. The host may allow
+        # less time (time_limit) than ATLAS_JOB_TIMEOUT asks for.
+        wanted = float(os.environ.get("ATLAS_JOB_TIMEOUT", 280.0))
+        self.time_limit = wanted if time_limit is None else min(wanted, time_limit)
+        self.deadline = time.monotonic() + self.time_limit
+
+    def _timeout(self, most: float) -> float:
+        """Seconds one request may take: not past the deadline, but at least 2."""
+        return max(2.0, min(most, self.deadline - time.monotonic()))
 
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self.api_key}"}
 
     def _request(self, method: str, path: str, **kwargs):
-        timeout = kwargs.pop("timeout", 30)
         try:
-            resp = requests.request(method, f"{API_BASE}{path}", headers=self._headers(), timeout=timeout, **kwargs)
+            resp = requests.request(method, f"{API_BASE}{path}", headers=self._headers(), timeout=self._timeout(30), **kwargs)
         except requests.RequestException as exc:
-            raise AtlasError(f"couldn't reach Atlas at {API_BASE}: {exc}") from exc
+            raise AtlasError(f"couldn't reach Atlas at {API_BASE}{path}: {exc}") from exc
         if resp.status_code >= 400:
             detail = resp.text
             try:
@@ -93,7 +100,10 @@ class AtlasClient:
         ).json()
         asset_id = created["asset_id"]
         upload = created["upload"]
-        put = requests.put(upload["url"], data=image_bytes, headers=upload.get("headers", {}), timeout=60)
+        try:
+            put = requests.put(upload["url"], data=image_bytes, headers=upload.get("headers", {}), timeout=self._timeout(60))
+        except requests.RequestException as exc:
+            raise AtlasError(f"asset upload failed ({type(exc).__name__})") from exc
         if put.status_code >= 300:
             raise AtlasError(f"asset upload failed ({put.status_code}): {put.text}")
         self._request("POST", f"/assets/{asset_id}/complete")
@@ -105,11 +115,8 @@ class AtlasClient:
             body["input_files"] = input_files
         return self._request("POST", f"/engines/{engine_id}/process", json=body).json()["job_id"]
 
-    def wait_for_job(self, job_id: str, poll_interval: float = 2.0, timeout: Optional[float] = None) -> dict:
-        if timeout is None:
-            timeout = float(os.environ.get("ATLAS_JOB_TIMEOUT", 280.0))
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+    def wait_for_job(self, job_id: str, poll_interval: float = 2.0) -> dict:
+        while time.monotonic() < self.deadline:
             status = self._request("GET", f"/jobs/{job_id}/status").json()
             state = status["status"]
             if state == "completed":
@@ -119,20 +126,23 @@ class AtlasClient:
                 raise AtlasError(f"Atlas job {job_id} {state}: {err.get('message', 'no detail given')}")
             time.sleep(poll_interval)
         raise AtlasError(
-            f"Atlas job {job_id} did not finish within {timeout}s. "
-            "A real QPU queues jobs; try again or set ATLAS_MACHINE=aer to check the pipeline without the queue."
+            f"Atlas job {job_id} did not finish within {self.time_limit:.0f} s, so this server stopped waiting. "
+            f"The job may still finish: GET {API_BASE}/jobs/{job_id}/status shows its state."
         )
 
     def fetch_result(self, job_id: str) -> dict:
         return self._request("GET", f"/jobs/{job_id}/result").json()
 
 
-def run_image_on_atlas(image: Image.Image, shots: int, machine: str | None = None) -> tuple[Image.Image, dict]:
+def run_image_on_atlas(
+    image: Image.Image, shots: int, machine: str | None = None, time_limit: float | None = None
+) -> tuple[Image.Image, dict]:
     """Upload `image`, run it through Atlas's tessa-image-v1 engine, return
-    (result_image, info). info has job_id, machine, engine_id."""
+    (result_image, info). info has job_id, machine, engine_id. Gives up after
+    `time_limit` seconds, or ATLAS_JOB_TIMEOUT if that is shorter."""
     if not atlas_enabled():
         raise AtlasOff("The atlas engine is off on this server. Use the simulator, or run your own copy with ATLAS_ENABLED=1.")
-    client = AtlasClient()
+    client = AtlasClient(time_limit=time_limit)
     machine = machine or MACHINE
 
     buf = io.BytesIO()
@@ -150,8 +160,11 @@ def run_image_on_atlas(image: Image.Image, shots: int, machine: str | None = Non
     outputs = result.get("outputs")
     if not outputs:
         raise AtlasError(f"{ENGINE_ID} returned no file output: {result}")
-    img_resp = requests.get(outputs[0]["url"], timeout=60)
+    try:
+        img_resp = requests.get(outputs[0]["url"], timeout=client._timeout(60))
+    except requests.RequestException as exc:
+        raise AtlasError(f"couldn't download the result of Atlas job {job_id} ({type(exc).__name__})") from exc
     if img_resp.status_code >= 300:
-        raise AtlasError(f"couldn't download Atlas result image ({img_resp.status_code})")
+        raise AtlasError(f"couldn't download the result of Atlas job {job_id} ({img_resp.status_code})")
     result_image = Image.open(io.BytesIO(img_resp.content)).convert("RGB")
     return result_image, {"job_id": job_id, "machine": machine, "engine_id": ENGINE_ID}

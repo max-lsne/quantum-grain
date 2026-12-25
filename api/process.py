@@ -24,6 +24,9 @@ app = FastAPI()
 
 MAX_SIDE = 256                                              # simulator engine
 ATLAS_MAX_SIDE = int(os.environ.get("ATLAS_MAX_SIDE", 96))  # keeps real-QPU jobs quick and cheap by default
+# vercel.json stops this function at 60 s. Stop waiting at 45 s: that leaves time
+# to fetch a late result, or to answer with the job id.
+ATLAS_TIME_LIMIT = 45
 
 
 def _decode_data_url(data_url: str) -> Image.Image:
@@ -83,7 +86,7 @@ async def process(request: Request, _path: str = ""):
         img = img.convert("RGB")
         img.thumbnail((ATLAS_MAX_SIDE, ATLAS_MAX_SIDE))
         try:
-            result_image, info = run_image_on_atlas(img, shots=shots)
+            result_image, info = run_image_on_atlas(img, shots=shots, time_limit=ATLAS_TIME_LIMIT)
         except AtlasOff as exc:
             return JSONResponse({"error": str(exc)}, status_code=403)
         except AtlasError as exc:
