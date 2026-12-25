@@ -13,9 +13,8 @@ does nothing but prepare a state and then measure every qubit: there is no
 later gate for a simulator to add interference from, so its output
 distribution *is* a multinomial draw from |amplitude|^2, not an
 approximation of one. This module computes that draw directly instead of
-building a circuit and simulating it, which produces numerically identical
-statistics (verified against qiskit-aer) while cutting a ~450MB dependency
-stack down to two ordinary libraries. That's the difference between a bench
+building a circuit and simulating it: the same statistics, without a
+quantum SDK to install. That's the difference between a bench
 that only runs on a laptop and one that deploys anywhere.
 
 The `simulator` engine runs this module's own block-by-block loop, local,
