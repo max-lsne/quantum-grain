@@ -40,7 +40,7 @@
   function buildBars() {
     svg.innerHTML = "";
     el("line", { class: "lab-base", x1: padL, x2: W - padR, y1: H - padB, y2: H - padB });
-    const maxP = Math.max(...p);
+    const maxP = Math.max(...p) || 1;
     outline = []; fill = [];
     for (let i = 0; i < N; i++) {
       const bx = padL + i * bw;
@@ -146,9 +146,9 @@
     for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) x[j * 8 + i] = lum(bx + i, by + j);
     let s2 = 0;
     for (let i = 0; i < N; i++) s2 += x[i] * x[i];
-    norm = Math.sqrt(s2) || 1;
+    norm = Math.sqrt(s2);             // 0 for an all-black block, which then decodes to black
     let run = 0;
-    for (let i = 0; i < N; i++) { p[i] = (x[i] * x[i]) / (norm * norm); run += p[i]; cum[i] = run; }
+    for (let i = 0; i < N; i++) { p[i] = norm ? (x[i] * x[i]) / (norm * norm) : 0; run += p[i]; cum[i] = run; }
     cum[N - 1] = 1;
     paint(orig, x);
     buildBars();

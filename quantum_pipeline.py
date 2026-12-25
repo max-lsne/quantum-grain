@@ -52,9 +52,9 @@ def _encode(flat_pm1: np.ndarray) -> tuple[np.ndarray, float]:
     """flat_pm1: samples in [-1, 1]. Returns (amplitudes, norm), QPAM's convert step."""
     shifted = (flat_pm1 + 1.0) / 2.0
     norm = float(np.linalg.norm(shifted))
-    if not norm:
-        norm = 1.0
-    amplitudes = shifted / norm
+    # An all-zero block cannot be normalised, so it is not a quantum state.
+    # Its norm stays 0, and _decode multiplies by it: black comes back black.
+    amplitudes = shifted / norm if norm else shifted
     return amplitudes, norm
 
 
