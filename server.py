@@ -1,6 +1,4 @@
-"""Quantum Grain server: the one bench in the series with a backend, because
-the point here is a real device's measurement noise, and no browser can run
-that locally. Serves the static bench and one endpoint that runs the actual
+"""Quantum Grain server. Serves the static bench and one endpoint that runs the
 encode → measure → decode loop.
 
     python server.py
@@ -14,16 +12,23 @@ import io
 import os
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory
 from PIL import Image
 
-from quantum_pipeline import process_image, run_simulator, compare_images
-from atlas_backend import AtlasError, AtlasOff, atlas_enabled, run_image_on_atlas
+load_dotenv()  # before atlas_backend, which reads its settings when it is imported
 
-load_dotenv()
+from quantum_pipeline import process_image, run_simulator, compare_images  # noqa: E402
+from atlas_backend import AtlasError, AtlasOff, atlas_enabled, run_image_on_atlas  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, static_folder=HERE, static_url_path="")
+
+
+@app.before_request
+def hide_dotfiles():
+    """The static folder is this whole folder, and .env in it holds the API key."""
+    if any(part.startswith(".") for part in request.path.split("/")):
+        abort(404)
 
 MAX_SIDE = 256                                              # simulator engine
 ATLAS_MAX_SIDE = int(os.environ.get("ATLAS_MAX_SIDE", 96))  # keeps real-QPU jobs quick and cheap by default
